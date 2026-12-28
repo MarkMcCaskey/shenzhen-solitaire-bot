@@ -63,15 +63,20 @@ perfect information; rendering is deterministic pixel art).
   and **gitignored** (`config/templates.npz`, `config/recognizer.json`).
 - **Column length must be STRUCTURAL** (cream-stack bottom vs felt), not per-glyph
   — this count is the reliable signal; card faces misread in the dragon endgame.
-- **Foundation rank = HYBRID read:** trust the corner glyph when it matches
-  confidently, else fall back to deck conservation `found[s] = 9 - (visible
-  numbers of suit s)`. At rank 8–9 the big central suit graphic intrudes into the
-  corner crop → garbage match → old code left `found=0` → near-won boards failed
-  `validate_deck` and rerolled ("reset while winning"). Do NOT infer
-  unconditionally: a confident glyph is independent of the tableau read, so it
-  lets `validate_deck` still catch a structural column miscount; blanket inference
-  hides the miscount and passes a corrupt board. Tell: `found[R7 G0 B4]` is
-  impossible (red can't reach 7 unless green ≥ 6) ⇒ a foundation misread.
+- **Foundation rank = deck conservation:** `found[s] = 9 - (visible numbers of
+  suit s)` in the tableau and free cells. The corner glyph is no longer read:
+  `classify_crop` has no distance cutoff, so a filled foundation always returned
+  *some* label and the old "fall back to conservation when unreadable" path never
+  ran. Observed live: a foundation black 6 read as `B4` (board rerolled), and a
+  fully cleared board read as `found=(1,1,9)` so a real win was logged as "stuck".
+  Trade-off: conservation absorbs a structural column miscount instead of letting
+  `validate_deck` flag it; the column count is structural and is the thing to keep
+  reliable. Tell for a column miscount now: a divergence right after a move.
+- **Locked free cells:** a free-cell crop whose nearest template is `>= _LOCK_DIST`
+  away is the checkered locked graphic regardless of its nearest label. Close
+  matches are resolved first, then each far cell gets a distinct still-missing
+  dragon colour. (Two locked cells both nearest to `GD` used to read as two GREEN
+  stacks: `G dragons 8 != 4`, `B dragons 0 != 4`.)
 - **The dragon endgame is where deals were lost — never in the solver** (the solver
   handles stacked dragons fine: `tests/test_solver.py::test_solver_wins_stacked_red_dragons`).
   Three executor safeguards, all in `executor.py`:
@@ -100,6 +105,15 @@ perfect information; rendering is deterministic pixel art).
   anchors are RATIOS within the letterboxed game area; `geometry.GameRect`
   centralizes ratio↔pixel↔mouse. Round-trip tested at scale 1 and 2.
 - Drags MUST be multi-segment with sleeps (`io_mouse.DragTuning`) or cards snap back.
+- **Hit-test offset (`mouse_dy` in `geometry.yaml`, logical pts, default 0):** on
+  at least one macOS setup the game's pick-up hit area sat ~13 pt BELOW the drawn
+  cards (measured at both the top and bottom edge of a card: 14 and 12, so a pure
+  translation). Card grabs aim at a ~16 pt strip, so this made every drag miss
+  (no pick-up sound) while big buttons (NEW GAME) still worked. Applied to mouse
+  targets only, never to capture crops. Symptom: clicks work, drags never move a card.
+- Column-count scan stops at `new_game_cy - 0.052` (== the old fixed 0.86 for the
+  shipped geometry). A letterbox that ends at the felt edge (NEW GAME at ratio > 1)
+  previously cut the scan mid-felt and read every column of 8+ cards as 7.
 - Solver plans are capped at 60 moves (`solve_best`); a degenerate long DFS plan is
   worse than rerolling.
 - Failure screenshots + the parsed board dump land in `assets/debug/` (gitignored)

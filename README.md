@@ -49,6 +49,11 @@ $CLI build-table --labels assets/debug/labels.json   # -> config/recognizer.json
 $CLI read-once                        # confirm the parsed board matches the screen
 ```
 
+If buttons (NEW GAME) respond but dragged cards never pick up (no pick-up sound),
+the game's hit area is offset from the drawn cards. Measure the vertical shift in
+logical points and set it as a top-level `mouse_dy:` in `config/geometry.yaml`
+(e.g. `mouse_dy: 13`); it only moves mouse targets, not screen reads.
+
 ## Run
 
 ```bash

@@ -202,7 +202,10 @@ def _column_card_count(image: np.ndarray, gr: GameRect, layout: Layout, col: int
     rx = layout.col0_cx + col * layout.col_dx + 0.37 * layout.card_w
     px = gr.ratio_to_image_px(rx, 0.0)[0]
     y_top = gr.ratio_to_image_px(0.0, layout.row0_top - 0.5 * layout.card_dy)[1]
-    y_bot = gr.ratio_to_image_px(0.0, 0.86)[1]          # stay above the NEW GAME/red strip bar
+    # Stay above the NEW GAME/red strip bar. Tied to the calibrated button position
+    # (0.912 - 0.052 == the original fixed 0.86) so a letterbox that ends at the felt
+    # edge doesn't cut off long columns (an 8-card column used to read as 7).
+    y_bot = gr.ratio_to_image_px(0.0, layout.new_game_cy - 0.052)[1]
     h, w = image.shape[:2]
     px = max(2, min(w - 3, px))
     strip = image[max(0, y_top):min(h, y_bot), px - 2:px + 3].mean(axis=(1, 2))
@@ -263,13 +266,12 @@ def read_board(image: np.ndarray, gr: GameRect, layout: Layout, rec: Recognizer,
     for card, _dist in free_info:
         if card is not None and cards.is_number(card):
             visible_num[cards.suit_of(card)] += 1
-    found: list = [None, None, None]
-    for i in range(3):
-        if _cell_filled(image, gr, rec, *layout.found_center(i)):
-            label = rec.classify_crop(_crop_ratio_box(image, gr, layout.cell_glyph_box(*layout.found_center(i))))
-            if label and label[0] in cards.SUIT_INITIALS and label[1:].isdigit():
-                found[cards.SUIT_INITIALS.index(label[0])] = int(label[1:])
-    found = [f if f is not None else max(0, 9 - visible_num[s]) for s, f in enumerate(found)]
+    # Foundation ranks come from deck conservation only. classify_crop has no
+    # distance cutoff, so a foundation glyph is always "confidently" read -- and
+    # mid/high ranks misread (black 6 read as B4; a cleared board read as
+    # found=(1,1,9), so real wins were reported as "stuck"). Column counts are
+    # structural and reliable now, so conservation is the safer source.
+    found = [max(0, 9 - visible_num[s]) for s in range(3)]
 
     flower = _cell_filled(image, gr, rec, *layout.flower_center())
 
@@ -287,20 +289,25 @@ def read_board(image: np.ndarray, gr: GameRect, layout: Layout, rec: Recognizer,
             dragon_seen[cards.suit_of(card)] += 1
     deficient = [x for x in range(3) if dragon_seen[x] < 4]
 
-    free: list = []
-    for card, dist in free_info:
+    # Two passes. A far match (>= _LOCK_DIST) is the checkered locked graphic, whatever
+    # its nearest label says -- two locked cells both nearest to GD used to be read as
+    # two GREEN stacks (G dragons 8, B dragons 0). So resolve close matches first, then
+    # hand each far cell a distinct still-missing colour.
+    free: list = [None, None, None]
+    far: list = []
+    for i, (card, dist) in enumerate(free_info):
         if card is None:
-            free.append(None)
-        elif card is not None and cards.is_dragon(card) and dragon_seen[cards.suit_of(card)] < 4:
-            free.append(locked(cards.suit_of(card)))
+            continue
+        if dist is not None and dist >= _LOCK_DIST:
+            far.append(i)
+        elif cards.is_dragon(card) and dragon_seen[cards.suit_of(card)] < 4:
+            free[i] = locked(cards.suit_of(card))
             if cards.suit_of(card) in deficient:
                 deficient.remove(cards.suit_of(card))
-        elif dist is not None and dist >= _LOCK_DIST and deficient:
-            free.append(locked(deficient.pop(0)))   # unrecognized graphic == a locked stack
         else:
-            free.append(card)
-    while len(free) < 3:
-        free.append(None)
+            free[i] = card
+    for i in far:
+        free[i] = locked(deficient.pop(0)) if deficient else free_info[i][0]
 
     return GameState(tuple(columns), tuple(free), (found[0], found[1], found[2]), flower)
 

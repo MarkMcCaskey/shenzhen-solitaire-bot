@@ -37,20 +37,23 @@ class GameRect:
     game_w: float
     game_h: float
     scale: float
+    # The game's hit-test sits this many logical points below the drawn image
+    # (measured on macOS: ~13). Applied to mouse targets only, never to captures.
+    mouse_dy: float = 0.0
 
     @classmethod
-    def from_window(cls, win_bounds, letterbox, scale: float) -> "GameRect":
+    def from_window(cls, win_bounds, letterbox, scale: float, mouse_dy: float = 0.0) -> "GameRect":
         """Build from a window's logical bounds ``(x, y, w, h)`` and a letterbox
         expressed as ratios within the window ``(lx, ly, lw, lh)``."""
         wx, wy, ww, wh = win_bounds
         lx, ly, lw, lh = letterbox
         return cls(wx, wy, ww, wh,
-                   wx + lx * ww, wy + ly * wh, lw * ww, lh * wh, scale)
+                   wx + lx * ww, wy + ly * wh, lw * ww, lh * wh, scale, mouse_dy)
 
     # -- ratio (in game area) -> outputs ----------------------------------
     def ratio_to_mouse(self, rx: float, ry: float) -> tuple[float, float]:
         """Logical-point mouse target for a ratio within the game area."""
-        return (self.game_x + rx * self.game_w, self.game_y + ry * self.game_h)
+        return (self.game_x + rx * self.game_w, self.game_y + ry * self.game_h + self.mouse_dy)
 
     def ratio_to_image_px(self, rx: float, ry: float) -> tuple[int, int]:
         """Pixel in a screenshot of the *window region* (origin = window

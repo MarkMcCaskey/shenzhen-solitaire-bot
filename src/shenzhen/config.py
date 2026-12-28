@@ -66,6 +66,7 @@ class GeometryConfig:
     the game area within the window content rect; ``layout`` holds cell ratios."""
     letterbox: tuple[float, float, float, float] = (0.0, 0.0, 1.0, 1.0)
     layout: Layout = field(default_factory=Layout)
+    mouse_dy: float = 0.0
 
     @classmethod
     def load(cls, config_dir: str | Path | None = None) -> "GeometryConfig":
@@ -77,12 +78,14 @@ class GeometryConfig:
         data = yaml.safe_load(path.read_text()) or {}
         lb = tuple(data.get("letterbox", (0.0, 0.0, 1.0, 1.0)))
         layout = Layout.from_dict(data.get("layout", {}))
-        return cls(letterbox=lb, layout=layout)   # type: ignore[arg-type]
+        return cls(letterbox=lb, layout=layout,   # type: ignore[arg-type]
+                   mouse_dy=float(data.get("mouse_dy", 0.0)))
 
     def save(self, config_dir: str | Path | None = None) -> None:
         config_dir = Path(config_dir) if config_dir else repo_config_dir()
         config_dir.mkdir(parents=True, exist_ok=True)
         import yaml
         (config_dir / "geometry.yaml").write_text(
-            yaml.safe_dump({"letterbox": list(self.letterbox), "layout": self.layout.to_dict()},
+            yaml.safe_dump({"letterbox": list(self.letterbox), "layout": self.layout.to_dict(),
+                            "mouse_dy": self.mouse_dy},
                            sort_keys=False))

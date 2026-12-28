@@ -32,7 +32,7 @@ class Session:
     def create(cls, settings: Settings, geom: GeometryConfig, rec: Recognizer | None = None) -> "Session":
         window = find_game_window(settings.owner_substr)
         scale = detect_scale(window.bounds)
-        gr = GameRect.from_window(window.bounds, geom.letterbox, scale)
+        gr = GameRect.from_window(window.bounds, geom.letterbox, scale, geom.mouse_dy)
         if rec is None:
             from .config import repo_config_dir
             rec = Recognizer.load(repo_config_dir())
